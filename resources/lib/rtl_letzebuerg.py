@@ -15,8 +15,6 @@ NEXT_DATA_RE = re.compile(
     r'<script[^>]+id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL
 )
 
-session = kaster.http_cache()
-
 
 def dig(data, *path, default=None):
     for step in path:
@@ -34,7 +32,8 @@ def dig(data, *path, default=None):
 
 def fetch_raw_livestreams():
     url = "https://play.rtl.lu/live"
-    response = session.get(url, timeout=15)
+    with kaster.http_cache() as session:
+        response = session.get(url, timeout=15)
     response.raise_for_status()
 
     match = NEXT_DATA_RE.search(response.text)
