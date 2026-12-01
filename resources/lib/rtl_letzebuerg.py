@@ -15,6 +15,11 @@ NEXT_DATA_RE = re.compile(
     r'<script[^>]+id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL
 )
 
+CATEGORIES = {
+    "video": ("Télé", "video_playback"),
+    "audio": ("Radio", "audio_playback"),
+}
+
 
 def dig(data, *path, default=None):
     for step in path:
@@ -54,50 +59,42 @@ def fetch_raw_livestreams():
     )
 
 
-def get_livestreams(radio=False, raw_items=None):
-    """Return a dict of TV (radio=False) or radio (radio=True) livestreams sorted by channel."""
-    if raw_items is None:
-        raw_items = fetch_raw_livestreams()
-
+def get_livestreams(content_type="video"):
+    _, playback_key = CATEGORIES[content_type]
     livestreams = {}
 
-    for item in raw_items:
-        if not isinstance(item, dict) or item.get("type") != "livestream":
+    for raw in fetch_raw_livestreams():
+        if not isinstance(raw, dict) or raw.get("type") != "livestream":
             continue
 
-        channel_id = item.get("channel_id")
+        channel_id = raw.get("channel_id")
         if not channel_id:
             continue
 
-        if radio:
-            playback = item.get("audio_playback") or {}
-            hls = playback.get("hls")
-            mp3 = playback.get("mp3")
-            url = hls or mp3
-            if not url:
-                continue
-            drm = None
-            is_hls = bool(hls)
-            mimetype = "application/vnd.apple.mpegurl" if hls else "audio/mpeg"
-        else:
-            playback = item.get("video_playback") or {}
-            url = playback.get("hls")
-            if not url:
-                continue
-            drm = playback.get("drm")
-            is_hls = True
-            mimetype = "application/vnd.apple.mpegurl"
+        playback = raw.get(playback_key) or {}
+        source = next(
+            (
+                (fmt, playback[fmt])
+                for fmt in ("dash", "hls", "mp3")
+                if playback.get(fmt)
+            ),
+            None,
+        )
+        if source is None:
+            continue
+
+        fmt, url = source
 
         livestreams[channel_id] = {
             "channel_id": channel_id,
-            "channel": item.get("channel"),
-            "description": item.get("description") or item.get("tagline"),
-            "image_url": item.get("image_url"),
-            "image_square_url": item.get("image_square_url"),
+            "channel": raw.get("channel") or raw.get("name"),
+            "description": raw.get("description") or raw.get("tagline"),
+            "image_url": raw.get("image_url"),
+            "image_square_url": raw.get("image_square_url"),
+            "format": fmt,
             "url": url,
-            "drm": drm,
-            "is_hls": is_hls,
-            "mimetype": mimetype,
+            "drm": playback.get("drm"),
+            "content_id": playback.get("content_id"),
         }
 
     return dict(
@@ -113,66 +110,76 @@ def item(stream):
     square = stream["image_square_url"]
     cover = stream["image_url"]
 
-    return {
-        "label": label,
-        "art": {
+    return kaster.ListItem(
+        label=label,
+        art={
             "icon": square or ICON,
             "thumb": square or cover,
             "landscape": cover,
             "fanart": cover,
         },
-        "videoinfotag": {
+        videoinfotag={
             "title": label,
             "plot": stream["description"],
         },
-    }
+    )
 
 
 @kaster.folder
 def root(folder, content_type=""):
-    if content_type == "video":
-        channels(folder, media="tv")
-        return
-    if content_type == "audio":
-        channels(folder, media="radio")
+    if content_type in CATEGORIES:
+        channels(folder, content_type=content_type)
         return
 
     art = {"icon": ICON, "thumb": ICON}
-    folder.add_link({"label": "Télé", "art": art}, channels, media="tv")
-    folder.add_link({"label": "Radio", "art": art}, channels, media="radio")
+    for media_type, (label, _) in CATEGORIES.items():
+        folder.add_link({"label": label, "art": art}, channels, content_type=media_type)
 
 
 @kaster.folder
-def channels(folder, media="tv"):
-    is_radio = media == "radio"
+def channels(folder, content_type="video"):
+    if content_type not in CATEGORIES:
+        raise ValueError("Dës Kategorie ass net disponibel.")
 
+    label, _ = CATEGORIES[content_type]
     folder.content = "videos"
-    folder.category = "Radio" if is_radio else "Télé"
+    folder.category = label
 
-    for channel_id, stream in get_livestreams(radio=is_radio).items():
+    for channel_id, stream in get_livestreams(content_type).items():
         folder.add_link(
             item(stream),
             play,
             channel_id=channel_id,
-            media=media,
+            content_type=content_type,
         )
 
 
 @kaster.playable
-def play(channel_id="", media="tv"):
-    stream = get_livestreams(radio=media == "radio").get(channel_id)
+def play(channel_id="", content_type="video"):
+    if content_type not in CATEGORIES:
+        raise ValueError("Dës Kategorie ass net disponibel.")
 
+    stream = get_livestreams(content_type).get(channel_id)
     if stream is None:
         raise ValueError("Dëse Sender ass net disponibel.")
 
-    use_isa = stream["is_hls"] and kaster.check_inputstream("hls")
+    fmt = stream["format"]
+    url = stream["url"]
+    list_item = item(stream)
 
-    return {
-        **item(stream),
-        "path": stream["url"],
-        "mimetype": stream["mimetype"],
-        "properties": {"inputstream": "inputstream.adaptive"} if use_isa else None,
-    }
+    if stream["drm"]:
+        raise ValueError("DRM gëtt nach net ënnerstëtzt.")
+        # TODO: Implement RTL login + Widevine license flow using stream["content_id"]
+        # return list_item.mpd_widevine(url, license_url=..., headers=...)
+
+    if fmt == "dash":
+        return list_item.mpd(url)
+
+    if fmt == "hls":
+        return list_item.hls(url)
+
+    list_item.update(path=url, mimetype="audio/mpeg", contentlookup=False)
+    return list_item
 
 
 def run():

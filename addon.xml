@@ -4,7 +4,7 @@
 <addon id="kaster.plugin.rtl_letzebuerg" name="RTL Lëtzebuerg" version="0.0.1" provider-name="Kaspar Winckler">
   <requires>
     <import addon="xbmc.python" version="3.1.0" />
-    <import addon="kaster.framework" version="0.0.1" />
+    <import addon="kaster.framework" version="0.0.2" />
   </requires>
   <extension point="xbmc.python.pluginsource" library="plugin.py">
     <provides>video audio</provides>
