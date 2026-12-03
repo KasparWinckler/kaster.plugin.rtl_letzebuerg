@@ -184,6 +184,7 @@ def play(channel_id="", content_type="video"):
 
 def run():
     kaster.run(root)
+    kaster.purge_http_cache()
 
 
 if __name__ == "__main__":
