@@ -24,14 +24,11 @@ def _get_category(content_type):
 
 def dig(data, *path, default=None):
     for step in path:
+        if not isinstance(data, list | dict):
+            return default
         try:
-            if (isinstance(step, int) and isinstance(data, list)) or isinstance(
-                data, dict
-            ):
-                data = data[step]
-            else:
-                return default
-        except (IndexError, KeyError):
+            data = data[step]
+        except (IndexError, KeyError, TypeError):
             return default
     return default if data is None else data
 
