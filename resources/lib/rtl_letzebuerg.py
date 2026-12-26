@@ -16,6 +16,12 @@ CATEGORIES = {
 }
 
 
+def _get_category(content_type):
+    if content_type not in CATEGORIES:
+        raise ValueError("Dës Kategorie ass net disponibel.")
+    return CATEGORIES[content_type]
+
+
 def dig(data, *path, default=None):
     for step in path:
         try:
@@ -38,7 +44,7 @@ def fetch_raw_livestreams():
 
     match = NEXT_DATA_RE.search(response.text)
     if not match:
-        raise ValueError("Could not find __NEXT_DATA__ payload")
+        raise ValueError("D'Livestream-Donnéeë konnten net geluede ginn.")
 
     data = json.loads(match.group(1))
     return dig(
@@ -55,7 +61,7 @@ def fetch_raw_livestreams():
 
 
 def get_livestreams(content_type="video"):
-    _, playback_key = CATEGORIES[content_type]
+    _, playback_key = _get_category(content_type)
     livestreams = {}
 
     for raw in fetch_raw_livestreams():
@@ -79,11 +85,14 @@ def get_livestreams(content_type="video"):
             continue
 
         fmt, url = source
+        description = "\n\n".join(
+            dict.fromkeys(filter(None, (raw.get("tagline"), raw.get("description"))))
+        )
 
         livestreams[channel_id] = {
             "channel_id": channel_id,
             "channel": raw.get("channel") or raw.get("name"),
-            "description": raw.get("description") or raw.get("tagline"),
+            "description": description,
             "image_url": raw.get("image_url"),
             "image_square_url": raw.get("image_square_url"),
             "format": fmt,
@@ -111,7 +120,7 @@ def item(stream):
             "icon": square or cover or kaster.get_info("icon"),
             "thumb": cover or square,
             "landscape": cover,
-            "fanart": cover,
+            "fanart": cover or kaster.get_info("fanart"),
         },
         videoinfotag={
             "mediatype": "video",
@@ -133,10 +142,7 @@ def root(folder, content_type=""):
 
 @kaster.folder
 def channels(folder, content_type="video"):
-    if content_type not in CATEGORIES:
-        raise ValueError("Dës Kategorie ass net disponibel.")
-
-    label, _ = CATEGORIES[content_type]
+    label, _ = _get_category(content_type)
     folder.content = "songs" if content_type == "audio" else "videos"
     folder.category = label
 
@@ -151,8 +157,7 @@ def channels(folder, content_type="video"):
 
 @kaster.playable
 def play(channel_id="", content_type="video"):
-    if content_type not in CATEGORIES:
-        raise ValueError("Dës Kategorie ass net disponibel.")
+    _get_category(content_type)
 
     stream = get_livestreams(content_type).get(channel_id)
     if stream is None:
