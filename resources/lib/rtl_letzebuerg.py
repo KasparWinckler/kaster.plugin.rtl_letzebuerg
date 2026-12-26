@@ -82,13 +82,18 @@ def get_livestreams(content_type="video", channel_id=None):
             continue
 
         fmt, url = source
+        channel = raw.get("channel") or raw.get("name")
+        show = raw.get("name") if raw.get("name") != channel else None
+        on_air = " ".join(filter(None, (raw.get("timeslot"), show)))
         description = "\n\n".join(
-            dict.fromkeys(filter(None, (raw.get("tagline"), raw.get("description"))))
+            dict.fromkeys(
+                filter(None, (on_air, raw.get("tagline"), raw.get("description")))
+            )
         )
 
         stream = {
             "channel_id": cid,
-            "channel": raw.get("channel") or raw.get("name"),
+            "channel": channel,
             "description": description,
             "image_url": raw.get("image_url"),
             "image_square_url": raw.get("image_square_url"),
