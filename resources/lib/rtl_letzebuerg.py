@@ -2,14 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
-import os
 import re
 
 import kaster
-
-ICON = os.path.join(
-    kaster.get_info("path"), "resources", "images", "rtl_letzebuerg.png"
-)
 
 NEXT_DATA_RE = re.compile(
     r'<script[^>]+id="__NEXT_DATA__"[^>]*>(.*?)</script>', re.DOTALL
@@ -37,7 +32,7 @@ def dig(data, *path, default=None):
 
 def fetch_raw_livestreams():
     url = "https://play.rtl.lu/live"
-    with kaster.http_cache() as session:
+    with kaster.HttpCache() as session:
         response = session.get(url, timeout=15)
     response.raise_for_status()
 
@@ -113,14 +108,15 @@ def item(stream):
     return kaster.ListItem(
         label=label,
         art={
-            "icon": square or ICON,
-            "thumb": square or cover,
+            "icon": square or cover or kaster.get_info("icon"),
+            "thumb": cover or square,
             "landscape": cover,
             "fanart": cover,
         },
         videoinfotag={
+            "mediatype": "video",
             "title": label,
-            "plot": stream["description"],
+            "plot": stream["description"] or label,
         },
     )
 
@@ -131,9 +127,8 @@ def root(folder, content_type=""):
         channels(folder, content_type=content_type)
         return
 
-    art = {"icon": ICON, "thumb": ICON}
     for media_type, (label, _) in CATEGORIES.items():
-        folder.add_link({"label": label, "art": art}, channels, content_type=media_type)
+        folder.add_link(kaster.addon_item(label), channels, content_type=media_type)
 
 
 @kaster.folder
@@ -142,7 +137,7 @@ def channels(folder, content_type="video"):
         raise ValueError("Dës Kategorie ass net disponibel.")
 
     label, _ = CATEGORIES[content_type]
-    folder.content = "videos"
+    folder.content = "songs" if content_type == "audio" else "videos"
     folder.category = label
 
     for channel_id, stream in get_livestreams(content_type).items():
@@ -184,8 +179,3 @@ def play(channel_id="", content_type="video"):
 
 def run():
     kaster.run(root)
-    kaster.purge_http_cache()
-
-
-if __name__ == "__main__":
-    run()
