@@ -57,7 +57,7 @@ def fetch_raw_livestreams():
     )
 
 
-def get_livestreams(content_type="video"):
+def get_livestreams(content_type="video", channel_id=None):
     _, playback_key = _get_category(content_type)
     livestreams = {}
 
@@ -65,8 +65,8 @@ def get_livestreams(content_type="video"):
         if not isinstance(raw, dict) or raw.get("type") != "livestream":
             continue
 
-        channel_id = raw.get("channel_id")
-        if not channel_id:
+        cid = raw.get("channel_id")
+        if not cid or (channel_id is not None and cid != channel_id):
             continue
 
         playback = raw.get(playback_key) or {}
@@ -86,8 +86,8 @@ def get_livestreams(content_type="video"):
             dict.fromkeys(filter(None, (raw.get("tagline"), raw.get("description"))))
         )
 
-        livestreams[channel_id] = {
-            "channel_id": channel_id,
+        stream = {
+            "channel_id": cid,
             "channel": raw.get("channel") or raw.get("name"),
             "description": description,
             "image_url": raw.get("image_url"),
@@ -97,6 +97,9 @@ def get_livestreams(content_type="video"):
             "drm": playback.get("drm"),
             "content_id": playback.get("content_id"),
         }
+        if channel_id is not None:
+            return {cid: stream}
+        livestreams[cid] = stream
 
     return dict(
         sorted(
@@ -156,7 +159,7 @@ def channels(folder, content_type="video"):
 def play(channel_id="", content_type="video"):
     _get_category(content_type)
 
-    stream = get_livestreams(content_type).get(channel_id)
+    stream = get_livestreams(content_type, channel_id).get(channel_id)
     if stream is None:
         raise ValueError("Dëse Sender ass net disponibel.")
 
