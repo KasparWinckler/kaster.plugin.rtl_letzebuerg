@@ -119,19 +119,21 @@ def item(stream):
     square = stream["image_square_url"]
     cover = stream["image_url"]
 
-    return kaster.ListItem(
-        label=label,
-        art={
-            "icon": square or cover or kaster.get_info("icon"),
-            "thumb": cover or square,
-            "landscape": cover,
-            "fanart": cover or kaster.get_info("fanart"),
-        },
-        videoinfotag={
-            "mediatype": "video",
-            "title": label,
-            "plot": stream["description"] or label,
-        },
+    return kaster.addon_item(
+        {
+            "label": label,
+            "art": {
+                "icon": square or cover,
+                "thumb": cover or square,
+                "landscape": cover,
+                "fanart": cover,
+            },
+            "videoinfotag": {
+                "mediatype": "video",
+                "title": label,
+                "plot": stream["description"] or None,
+            },
+        }
     )
 
 
@@ -148,7 +150,7 @@ def root(folder, content_type=""):
 @kaster.folder
 def channels(folder, content_type="video"):
     label, _ = _get_category(content_type)
-    folder.content = "songs" if content_type == "audio" else "videos"
+    folder.content = "videos"
     folder.category = label
 
     for channel_id, stream in get_livestreams(content_type).items():
