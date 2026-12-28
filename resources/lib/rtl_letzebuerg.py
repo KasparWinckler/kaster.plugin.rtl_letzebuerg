@@ -101,6 +101,7 @@ def get_livestreams(content_type="video", channel_id=None):
             "url": url,
             "drm": playback.get("drm"),
             "content_id": playback.get("content_id"),
+            "radio": content_type == "audio",
         }
         if channel_id is not None:
             return {cid: stream}
@@ -127,6 +128,9 @@ def item(stream):
                 "thumb": cover or square,
                 "landscape": cover,
                 "fanart": cover,
+            },
+            "properties": {
+                "iptv.radio": "true" if stream["radio"] else "false",
             },
             "videoinfotag": {
                 "mediatype": "video",
@@ -160,6 +164,12 @@ def channels(folder, content_type="video"):
             channel_id=channel_id,
             content_type=content_type,
         )
+
+
+@kaster.folder(iptv={"countries": "LU", "languages": "lb"})
+def iptv(folder):
+    channels(folder, content_type="video")
+    channels(folder, content_type="audio")
 
 
 @kaster.playable
